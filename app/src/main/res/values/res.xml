@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ovoz AI</string>
+    <color name="bg">#0F1226</color>
+    <color name="ic_main_bg">#5B4BFF</color><color name="ic_calc_bg">#FF8A00</color>
+    <color name="ic_weather_bg">#2196F3</color><color name="ic_notes_bg">#FFC107</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:colorAccent">#8C7CFF</item>
+    </style>
+    <style name="Lock" parent="App">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
