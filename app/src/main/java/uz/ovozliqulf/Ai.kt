@@ -47,16 +47,16 @@ object Net {
     }
 }
 
-class Provider(val id: String, val name: String, val url: String, val site: String, val prefer: Regex)
+class Provider(val id: String, val name: String, val url: String, val site: String, val prefer: Regex, val keyUrl: String = "")
 
 object Ai {
     // Hammasi OpenAI bilan mos "chat/completions" koʻrinishida ishlaydi
     val providers = listOf(
-        Provider("qwen", "Qwen (Alibaba, xalqaro)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "alibabacloud.com → Model Studio", Regex("^qwen[\\d.]*-(plus|flash)$")),
-        Provider("qwencn", "Qwen (Alibaba, Xitoy)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "bailian.console.aliyun.com", Regex("^qwen[\\d.]*-(plus|flash)$")),
-        Provider("deepseek", "DeepSeek", "https://api.deepseek.com", "platform.deepseek.com", Regex("flash|chat")),
-        Provider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "aistudio.google.com", Regex("gemini-(flash-latest|[\\d.]+-flash)$")),
-        Provider("openai", "OpenAI", "https://api.openai.com/v1", "platform.openai.com", Regex("^gpt-[\\d.]+(o)?-mini$")),
+        Provider("gemini", "Google Gemini (tavsiya)", "https://generativelanguage.googleapis.com/v1beta/openai", "aistudio.google.com. Bitta kalit suhbatga ham, ovozni tanishga ham yaraydi", Regex("gemini-(flash-latest|[\\d.]+-flash)$"), "https://aistudio.google.com/apikey"),
+        Provider("qwen", "Qwen (Alibaba, xalqaro)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "alibabacloud.com → Model Studio", Regex("^qwen[\\d.]*-(plus|flash)$"), "https://www.alibabacloud.com/help/en/model-studio/get-api-key"),
+        Provider("qwencn", "Qwen (Alibaba, Xitoy)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "bailian.console.aliyun.com", Regex("^qwen[\\d.]*-(plus|flash)$"), "https://bailian.console.aliyun.com/"),
+        Provider("deepseek", "DeepSeek", "https://api.deepseek.com", "platform.deepseek.com", Regex("flash|chat"), "https://platform.deepseek.com/api_keys"),
+        Provider("openai", "OpenAI", "https://api.openai.com/v1", "platform.openai.com", Regex("^gpt-[\\d.]+(o)?-mini$"), "https://platform.openai.com/api-keys"),
         Provider("other", "Boshqa (OpenAI ga mos manzil)", "", "", Regex(".")))
     fun get(id: String) = providers.firstOrNull { it.id == id } ?: providers[0]
     fun url(s: Store, p: Provider) = (if (p.id == "other") s.opt("otherUrl") else p.url).trimEnd('/')
@@ -73,7 +73,7 @@ object Ai {
     private fun system(lang: String): String {
         val l = when (lang) { "uzc" -> "faqat oʻzbek tilida, kirill yozuvida"; "ru" -> "faqat rus tilida"; "en" -> "faqat ingliz tilida"; else -> "faqat oʻzbek tilida, lotin yozuvida (oʻ, gʻ bilan)" }
         val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date())
-        return """Sen "Ovoz AI" — telefondagi ovozli yordamchisan. Javobni $l ber; foydalanuvchi boshqa tilga tarjima soʻrasa, tarjimaning oʻzi oʻsha tilda boʻlsin.
+        return """Sen "Marko" — telefondagi ovozli yordamchisan. Javobni $l ber; foydalanuvchi boshqa tilga tarjima soʻrasa, tarjimaning oʻzi oʻsha tilda boʻlsin.
 Javob ovoz chiqarib oʻqiladi: qisqa (odatda 1–4 gap), tabiiy, markdown, jadval va emojisiz. Bilmasang, bilmasligingni ayt. Hozir: $now.
 Foydalanuvchi matni nutqdan olingan, unda xatolar boʻlishi mumkin: maʼnosini tushunib javob ber.
 Agar u TELEFONDA AMAL bajarishni soʻrasa, boshqa hech narsa yozmay, faqat bitta qator qaytar: "BUYRUQ: " va quyidagi qoliplardan biri:

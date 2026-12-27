@@ -106,7 +106,8 @@ class LockService : Service() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
-        val s = Store(ctx); if (!s.enabled) return
+        val s = Store(ctx); if (s.opt("wake") == "1") WakeService.askAfterBoot(ctx)
+        if (!s.enabled) return
         if (i.action == Intent.ACTION_BOOT_COMPLETED) s.locked = true
         runCatching { LockService.start(ctx) }
     }

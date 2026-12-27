@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Ovoz AI</string>
+    <string name="app_name">Marko</string>
     <color name="bg">#0F1226</color>
     <color name="ic_main_bg">#5B4BFF</color><color name="ic_calc_bg">#FF8A00</color>
     <color name="ic_weather_bg">#2196F3</color><color name="ic_notes_bg">#FFC107</color>

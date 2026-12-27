@@ -5,6 +5,8 @@ local.properties
 .kotlin/
 *.apk
 *.zip
+app/libs/
+app/src/main/assets/marko/
 *.keystore
 *.jks
 .env*

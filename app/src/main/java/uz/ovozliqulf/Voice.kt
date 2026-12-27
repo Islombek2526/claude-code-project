@@ -41,10 +41,20 @@ class Voice(private val ctx: Context, private val locale: String = "uz-UZ", priv
     @Volatile private var session = 0
     private var recording = false
     private val ui = Handler(Looper.getMainLooper())
-    val active get() = rec != null || recording
+    val active get() = rec != null || recording || pending
+
+    private var holding = false
+    private fun hold(on: Boolean) { if (on != holding) { holding = on; if (on) WakeService.hold() else WakeService.free() } }
 
     fun start() {
-        stop()
+        stop(); hold(true)
+        // “Hi Marko” tinglovchisi mikrofonni boʻshatishi uchun qisqa kutish
+        val my = session; pending = true
+        ui.postDelayed({ if (my == session) { pending = false; begin() } }, if (WakeService.instance != null) 250 else 0)
+    }
+    private var pending = false
+    private fun fail(t: String) { stop(); cb.onProblem(t) }
+    private fun begin() {
         val store = Store(ctx)
         val azure = store.key("azure").isNotEmpty() && store.opt("region").isNotEmpty()
         val gemini = store.key("gemini").isNotEmpty() && store.opt("model_gemini").isNotEmpty()
@@ -55,7 +65,7 @@ class Voice(private val ctx: Context, private val locale: String = "uz-UZ", priv
             "auto" -> if (!phone && azure) { cloud(store, "azure"); return } else if (!phone && gemini) { cloud(store, "gemini"); return }
         }
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-            cb.onProblem("Telefonda nutqni tanish xizmati yoʻq. Google ilovasini yoqing yoki Sozlamalar → Ovoz boʻlimida Azure yoki Gemini ni tanlang."); return
+            fail("Telefonda nutqni tanish xizmati yoʻq. Google ilovasini yoqing yoki Sozlamalar → Ovoz boʻlimida Azure yoki Gemini ni tanlang."); return
         }
         // Oʻzbek tilini Google xizmati taniydi; boshqa ishlab chiqaruvchilar xizmati bilmasligi mumkin
         val google = ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
@@ -86,7 +96,7 @@ class Voice(private val ctx: Context, private val locale: String = "uz-UZ", priv
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5))
     }
-    fun stop() { session++; recording = false; val r = rec; rec = null; runCatching { r?.destroy() } }
+    fun stop() { session++; recording = false; pending = false; hold(false); val r = rec; rec = null; runCatching { r?.destroy() } }
 
     /** Gapni 16 kHz da yozadi, jimlik boshlangach bulutga yuboradi. */
     @SuppressLint("MissingPermission")

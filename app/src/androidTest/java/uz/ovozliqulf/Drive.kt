@@ -56,7 +56,7 @@ class Drive : Instrumentation() {
         } } }
 
     override fun onStart() {
-        try { if (only == "surat") looks() else go() } catch (e: Throwable) { fails++; log.append("XATO ").append(android.util.Log.getStackTraceString(e)) }
+        try { if (only == "surat") looks() else if (only == "marko") marko() else go() } catch (e: Throwable) { fails++; log.append("XATO ").append(android.util.Log.getStackTraceString(e)) }
         finish(if (fails == 0) -1 else 0, Bundle().apply { putString("stream", "\n$log\nXATOLAR: $fails\n") })
     }
     override fun callActivityOnResume(a: Activity?) { top = a; super.callActivityOnResume(a) }
@@ -76,11 +76,27 @@ class Drive : Instrumentation() {
         ui { s.enabled = false; LockService.stop(c) }
     }
 
+    /** -e faqat marko : yozib olingan ovozlar bilan oʻrgatish va tanish */
+    private fun marko() {
+        val c = targetContext; c.getSharedPreferences("qulf", 0).edit().clear().putString("opt_speak", "0").commit(); val s = Store(c)
+        fun pcm(n: String) = context.assets.open("$n.f32").use { it.readBytes() }.let { b -> val f = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer(); FloatArray(f.remaining()) { f.get(it) } }
+        val ear = WakeModel.Ear(c); val t = (0..1).map { ear.sounds(pcm("a$it")) }; ear.close(); log.append("$t\n"); ok("namunalar", t.any(WakeModel::usable))
+        WakeModel.save(c, t.filter(WakeModel::usable))
+        val k = WakeModel.Spotter(c); fun hit(n: String): Boolean { var h = false; (FloatArray(8000) + pcm(n) + FloatArray(12000)).toList().chunked(1600).forEach { if (k.feed(it.toFloatArray())) h = true }; return h }
+        ok("tanidi", hit("a1")); ok("tanidi (boshqa ohang)", hit("a5")); ok("oddiy gap", !hit("n1")); k.close()
+        s.setOpt("wake", "1"); open(AssistActivity::class.java); wait("xizmat yondi", 30000) { WakeService.instance != null }
+        open(MainActivity::class.java); wait("sozlamalar") { has("SMART LOCK") }; tap("Chaqirish usullari"); wait("sahifa") { has("Yoqilgan. Oʻchirish") }; shot("chaqirish")
+        s.enabled = true; s.locked = true; ui { WakeService.instance!!.heard() }; Thread.sleep(3000); ok("qulfda ochilmadi", top is MainActivity)
+        s.enabled = false; s.locked = false; ui { WakeService.instance!!.heard() }; wait("chaqiruv yordamchini ochdi", 30000) { top is AssistActivity }
+        Thread.sleep(2000); shot("chaqirildi"); s.setOpt("wake", "0"); ui { WakeService.sync(c) }; wait("oʻchdi") { WakeService.instance == null }
+        open(MainActivity::class.java); wait("qaytdi") { top is MainActivity }; Thread.sleep(500); ui { top!!.finish() }
+    }
+
     private fun go() {
         mock(); val c = targetContext; val s = Store(c); s.setOpt("speak", "0")
         c.getSharedPreferences("qulf", 0).edit().clear().putString("opt_speak", "0").commit()
         // Yordamchi
-        open(AssistActivity::class.java); wait("bosh sahifa") { has("Salom! Men Ovoz AI") }
+        open(AssistActivity::class.java); wait("bosh sahifa") { has("Salom! Men Marko") }
         say("Telefonimda qancha xotira qoldi?"); wait("xotira") { has("boʻsh joy qoldi") }
         say("Ertaga Samarqandda ob-havo qanday"); wait("ob-havo") { has("Samarqand: ertaga qor, kunduzi 2") }
         say("O'zbekiston poytaxti qayer?"); wait("kalitsiz AI") { has("API kalitni kiriting") }

@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     }
     override fun onResume() { super.onResume(); refresh?.invoke(); if (store.enabled && LockService.instance == null) runCatching { LockService.start(this) } }
     override fun onPause() { voice?.stop(); super.onPause() }
+    private var wakeLeave: (() -> Unit)? = null
+    override fun onDestroy() { wakeLeave?.invoke(); super.onDestroy() }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { back?.invoke() ?: super.onBackPressed() }
 
     // --- Sahifa qismlari ---
@@ -72,7 +74,7 @@ class MainActivity : Activity() {
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     private fun home() {
         wizard = false
-        page("Sozlamalar", "Ovoz AI: oʻzbekcha yordamchi va Smart Lock", ::finish) {
+        page("Sozlamalar", "Marko: oʻzbekcha yordamchi va Smart Lock", ::finish) {
             header("YORDAMCHI")
             val p = Ai.get(store.provider)
             row("AI tanlash", if (Ai.ready(store)) "${p.name}: ${store.opt("model_" + p.id)}" else "API kalit kiritilmagan", if (Ai.ready(store)) "✓" else "›") { aiPage() }
@@ -252,7 +254,7 @@ class MainActivity : Activity() {
                 if (!granted(Manifest.permission.POST_NOTIFICATIONS)) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2) }
             row("Batareya cheklovi", "“Cheklanmagan” ni tanlang, aks holda tizim qulfni toʻxtatishi mumkin", m(getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))) {
                 open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-            if (Build.MANUFACTURER.lowercase() in listOf("vivo", "iqoo")) row("iQOO / vivo: avtomatik ishga tushirish", "Ovoz AI ni yoqing, aks holda OriginOS qulfni fonda toʻxtatadi") {
+            if (Build.MANUFACTURER.lowercase() in listOf("vivo", "iqoo")) row("iQOO / vivo: avtomatik ishga tushirish", "Marko ni yoqing, aks holda OriginOS qulfni fonda toʻxtatadi") {
                 val list = listOf("com.vivo.permissionmanager/.activity.BgStartUpManagerActivity", "com.iqoo.secure/.ui.phoneoptimize.AddWhiteListActivity")
                 if (list.none { runCatching { startActivity(Intent().setComponent(ComponentName.unflattenFromString(it))) }.isSuccess }) appInfo() }
             row("Ilova maʼlumotlari", "iQOO, vivo, Redmi: “Avtomatik ishga tushirish”, “Qulf ekranida koʻrsatish” va “Fonda qalqib chiquvchi oynalar” ni ham yoqing. Ruxsat kulrang boʻlsa: ⋮ → “Cheklangan sozlamalarga ruxsat berish”") { appInfo() }
@@ -289,7 +291,10 @@ class MainActivity : Activity() {
                 }.onFailure { toast(Net.explain(it)) }
             }
         }
-        if (p.id == "other") askText("Manzil (https://…/v1)", store.opt("otherUrl", "https://")) { if (it.startsWith("https://")) { store.setOpt("otherUrl", it); key() } else toast("Manzil https:// bilan boshlansin") } else key()
+        if (p.keyUrl.isNotEmpty()) {
+            AlertDialog.Builder(this).setTitle(p.name).setMessage("1. “Kalit olish” ni bosing va hisobingizga kiring.\n2. Saytda yangi API key yarating (Create API key).\n3. Kalitdan nusxa olib, shu yerga qayting.\n4. “Kalitni kiritish” ni bosib, qoʻying.\n\nKalit parol kabi maxfiy: uni hech kimga yubormang. Xizmat narxi va limitlarini saytda tekshiring.")
+                .setPositiveButton("Kalitni kiritish") { _, _ -> key() }.setNeutralButton("Kalit olish") { _, _ -> open(Intent(Intent.ACTION_VIEW, Uri.parse(p.keyUrl))) }.setNegativeButton("Bekor qilish", null).show()
+        } else if (p.id == "other") askText("Manzil (https://…/v1)", store.opt("otherUrl", "https://")) { if (it.startsWith("https://")) { store.setOpt("otherUrl", it); key() } else toast("Manzil https:// bilan boshlansin") } else key()
     }
     private fun chooseModel(p: Provider) = Net.run({ Ai.models(Ai.url(store, p), store.key(p.id)) }) { r ->
         if (!isDestroyed) r.onSuccess { l -> pick("Model", l, l.indexOf(store.opt("model_" + p.id))) { store.setOpt("model_" + p.id, l[it]); aiPage() } }.onFailure { toast(Net.explain(it)) }
@@ -317,16 +322,53 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun summonPage(): Unit = page("Chaqirish usullari", "Fonda doim “Salom, Ovoz AI” ni kutib tinglash yoʻq: Android buni oddiy ilovaga cheklaydi va batareyani tez tugatadi.", ::home) {
+    private fun summonPage(): Unit = page("Chaqirish usullari", "“Hi Marko” ekran yoniq paytda ishlaydi va bildirishnoma hamda mikrofon belgisi koʻrinib turadi. Ovoz telefonning oʻzida tahlil qilinadi.", ::home) {
+        val on = store.opt("wake") == "1" && WakeModel.trained(context)
+        row("“Hi Marko” deb chaqirish", if (on) "Yoqilgan. Oʻchirish yoki qayta oʻrgatish uchun bosing" else "Ovozingizga moslab yoqing", if (on) "✓" else "›") {
+            if (!on) wakePage() else pick("“Hi Marko”", listOf("Oʻchirish", "Ovozimni qayta oʻrgatish"), -1) { if (it == 0) { store.setOpt("wake", "0"); WakeService.sync(this@MainActivity); summonPage() } else wakePage() } }
         val mine = Settings.Secure.getString(contentResolver, "assistant").orEmpty().startsWith("$packageName/")
-        row("Standart yordamchi", if (mine) "Ovoz AI tanlangan" else "Gemini yoki vivo yordamchisi oʻrniga Ovoz AI ni tanlang", if (mine) "✓" else "›") {
+        row("Standart yordamchi", if (mine) "Marko tanlangan" else "Gemini yoki vivo yordamchisi oʻrniga Marko ni tanlang", if (mine) "✓" else "›") {
             if (runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }.isFailure) open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         row("Tezkor sozlamalar tugmasi", "Ekran tepasidagi panelga mikrofon tugmasi") {
-            if (Build.VERSION.SDK_INT >= 33) getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(ComponentName(this@MainActivity, AssistTile::class.java), "Ovoz AI",
+            if (Build.VERSION.SDK_INT >= 33) getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(ComponentName(this@MainActivity, AssistTile::class.java), "Marko",
                 android.graphics.drawable.Icon.createWithResource(this@MainActivity, R.drawable.ic_mic), mainExecutor) {}
-            else toast("Panelni pastga torting, tahrirlash belgisini bosing va “Ovoz AI” ni qoʻshing") }
+            else toast("Panelni pastga torting, tahrirlash belgisini bosing va “Marko” ni qoʻshing") }
         choice(this, "Uzluksiz suhbat", "loop", "0", "0" to "Oʻchirilgan", "1" to "Javobdan keyin yana tinglaydi", again = ::summonPage)
         refresh = ::summonPage
+    }
+
+    /** Foydalanuvchining oʻz talaffuzini oʻrgatish. */
+    private fun wakePage() {
+        var alive = true
+        wakeLeave = { if (alive) { alive = false; WakeService.free() }; wakeLeave = null }
+        val leave = { wakeLeave?.invoke(); summonPage() }
+        WakeService.hold()
+        page("“Hi Marko”", "Mikrofonni bosib, har safar “Hi Marko” deb ayting. Kundalik ovozda va turli masofadan ayting. Jami ${WakeModel.SAMPLES} marta.", leave) {
+            val mic = MicView(context, accent); val msg = text("1-namuna: bosing va “Hi Marko” deng", 17f).apply { gravity = Gravity.CENTER; minLines = 3 }
+            addView(mic, lp(dp(210), dp(210)).apply { gravity = Gravity.CENTER }); addView(msg, gap(0))
+            val got = ArrayList<List<String>>()
+            addView(text("Marko ochiq ilovalar ustida chiqishi uchun “Boshqa ilovalar ustidan koʻrsatish” ruxsati kerak. Xato chaqirilsa yoki eshitmasa, qayta oʻrgating.", 13f, dim), gap(14))
+            mic.setOnClickListener {
+                if (!granted(Manifest.permission.RECORD_AUDIO)) { askMic(); return@setOnClickListener }
+                if (mic.listening || got.size >= WakeModel.SAMPLES) return@setOnClickListener
+                mic.listening = true; msg.text = "Tinglayapman… “Hi Marko”"
+                val app = applicationContext
+                Net.run({ val pcm = WakeModel.record({ alive }) { l -> mic.post { mic.level = l } }
+                    if (pcm == null) null else { val e = WakeModel.Ear(app); try { e.sounds(pcm) } finally { e.close() } } }) { r ->
+                    if (!alive || isDestroyed) return@run
+                    mic.listening = false; val t = r.getOrNull()
+                    if (r.isFailure) msg.text = "Mikrofon ochilmadi. Qaytadan urinib koʻring."
+                    else if (t == null || !WakeModel.usable(t)) msg.text = "Yaxshi eshitilmadi. Tinchroq joyda “Hi Marko” ni aniq ayting."
+                    else {
+                        got += t
+                        if (got.size < WakeModel.SAMPLES) msg.text = "Yaxshi! ${got.size + 1}-namuna: yana bosing va ayting"
+                        else { WakeModel.save(app, got); store.setOpt("wake", "1"); stopService(Intent(context, WakeService::class.java)); leave()
+                            window.decorView.postDelayed({ WakeService.sync(this@MainActivity) }, 500)
+                            if (!overlayOk()) { toast("Endi ustidan koʻrsatish ruxsatini bering"); open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } else toast("Tayyor! “Hi Marko” deb chaqiring.") }
+                    }
+                }
+            }
+        }
     }
 
     // --- Koʻrinish ---
@@ -374,7 +416,7 @@ class MainActivity : Activity() {
         if (ok) preview(Themes.PHOTO) else toast("Rasmni ochib boʻlmadi")
     }
     private fun icons() {
-        val names = listOf("Ovoz AI", "Kalkulyator", "Ob-havo", "Eslatmalar"); val ids = listOf("IconMain", "IconCalc", "IconWeather", "IconNotes")
+        val names = listOf("Marko", "Kalkulyator", "Ob-havo", "Eslatmalar"); val ids = listOf("IconMain", "IconCalc", "IconWeather", "IconNotes")
         fun comp(s: String) = ComponentName(packageName, "uz.ovozliqulf.$s")
         val cur = ids.indexOfFirst { val s = packageManager.getComponentEnabledSetting(comp(it)); s == 1 || (s == 0 && it == "IconMain") }
         pick("Ilova belgisi", names, cur) { n ->

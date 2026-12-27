@@ -36,7 +36,7 @@ object Actions {
             // Android budilnikni eng yaqin vaqtga qoʻyadi; "ertaga" bunga toʻgʻri kelmasa, kunni foydalanuvchi tanlaydi
             val manual = c.tomorrow && laterToday; val t = "${two(c.hour)}:${two(c.minute)}"
             a.startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, c.hour).putExtra(AlarmClock.EXTRA_MINUTES, c.minute)
-                .putExtra(AlarmClock.EXTRA_MESSAGE, "Ovoz AI").putExtra(AlarmClock.EXTRA_SKIP_UI, !manual))
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Marko").putExtra(AlarmClock.EXTRA_SKIP_UI, !manual))
             if (manual) Reply("Soat $t bugun hali kelmagan. Ochilgan oynada ertangi kunni tanlab saqlang.", true)
             else Reply("Budilnik ${if (laterToday) "bugun" else "ertaga"} soat $t ga oʻrnatildi.")
         }

@@ -1,4 +1,4 @@
-# Ovoz AI
+# Marko (Ovoz AI)
 
 Oʻzbekcha ovozli yordamchi va Smart Lock (ovozli parol, barmoq izi, grafik kalit, PIN). Android 8.0+.
 
@@ -7,11 +7,12 @@ Oʻzbekcha ovozli yordamchi va Smart Lock (ovozli parol, barmoq izi, grafik kali
 - Qolgan hamma gap tanlangan AI ga boradi: Qwen, DeepSeek, Gemini, OpenAI yoki OpenAI ga mos boshqa manzil. AI telefon amalini ham soʻrashi mumkin ("BUYRUQ: …"), uni yana `Commands.kt` tekshiradi.
 - Nutqni tanish: telefon (Google), Azure Speech yoki Gemini. Gapirish: telefon ovozi yoki Azure (Madina, Sardor).
 - API kalitlar kodda yoʻq: foydalanuvchi kiritadi, Android Keystore bilan shifrlanadi.
+- “Hi Marko” chaqiruvi (`Wake.kt`): sherpa-onnx kalit soʻz modeli telefonda, internetsiz ishlaydi. Foydalanuvchi 4 marta aytib oʻz talaffuzini oʻrgatadi. Faqat ekran yoniq paytda tinglaydi; telefon qayta yongach bir marta bosish kerak (Android cheklovi). Model va kutubxona birinchi yigʻishda yuklanadi.
 - Standart yordamchi: ACTION_ASSIST orqali. VoiceInteractionService ataylab ishlatilmagan, u telefondagi nutq xizmatini ham almashtirib yuborardi.
 
 ## Yigʻish
 Android Studio’da oching yoki: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
-Testlar: `./gradlew testDebugUnitTest`; telefonda toʻliq oqim: `app/src/androidTest` (`Drive`, ilova maʼlumotlarini TOZALAYDI)
+Testlar: `./gradlew testDebugUnitTest`; telefonda toʻliq oqim: `app/src/androidTest` (`Drive`, emulyator uchun `-Px86`, ilova maʼlumotlarini TOZALAYDI)
 
 ## Tuzilishi
 | Fayl | Vazifasi |
@@ -28,6 +29,7 @@ Testlar: `./gradlew testDebugUnitTest`; telefonda toʻliq oqim: `app/src/android
 | `Views.kt` | Mavzular, jonli fon, soat, klaviatura, grafik kalit |
 
 ## Cheklovlar
+- Faqat 64-bitli (arm64) telefonlar.
 - Ibora tekshiriladi, ovoz egasi emas: parolni bilgan boshqa odam ham ocha oladi.
 - Ovozni tanish uchun internet va Google ilovasi (yoki Azure/Gemini kaliti) kerak. Internetsiz PIN, kalit yoki barmoq izi ishlaydi.
 - Bu ilova tizim qulfining oʻrnini toʻliq bosmaydi: xavfsiz rejimda (safe mode) u ishga tushmaydi, qoʻngʻiroq paytida va

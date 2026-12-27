@@ -25,6 +25,10 @@ object Commands {
     private val digits = listOf("nol", "bir", "ikki", "uch", "tort", "besh", "olti", "yetti", "sakkiz", "toqqiz")
     private val tens = mapOf("on" to 10, "yigirma" to 20, "ottiz" to 30, "qirq" to 40, "ellik" to 50)
 
+    private val hi = setOf("hi", "hay", "hey", "xay", "hoy", "xey", "salom", "ey")
+    private val marko = setOf("marko", "marco", "margo", "markoo", "marka", "marku")
+    /** "Hi Marko, YouTube ni och" → "youtube ni och" */
+    fun dropName(w: List<String>) = if (w.size > 1 && w[0] in hi && w[1] in marko) w.drop(2) else if (w.isNotEmpty() && w[0] in setOf("marko", "marco")) w.drop(1) else w
     fun words(raw: String) = UzText.latin(raw).split(' ').filter { it.isNotEmpty() }
 
     /** Gapdagi sonlar ketma-ketligi; "yarim" = 30 (daqiqa) */
@@ -48,6 +52,7 @@ object Commands {
 
     fun parse(raw: String): Cmd? {
         var w = words(raw)
+        w = dropName(w)
         while (w.isNotEmpty() && w[0] in setOf("salom", "hey", "ey", "ovoz", "ai", "iltimos") && w.size > 1 && !(w[0] == "ovoz" && w[1] !in setOf("ai", "ey"))) w = w.drop(1)
         if (w.isEmpty()) return null
         val s = w.joinToString(" ")

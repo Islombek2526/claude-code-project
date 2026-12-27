@@ -19,6 +19,8 @@ class CommandsTest {
         t("soat necha bo'ldi", Cmd.Time); t("bugun qaysi kun", Cmd.Date)
     }
     @Test fun apps() { t("YouTube'ni och", Cmd.OpenApp("youtube")); t("Salom, Ovoz AI, Telegramni oching", Cmd.OpenApp("telegram")); t("Google Play ilovasini och", Cmd.OpenApp("google play")) }
+    @Test fun wakeName() { t("Hi Marko, YouTube'ni och", Cmd.OpenApp("youtube")); t("Hay Marko chiroqni yoq", Cmd.Torch(true)); t("Marko soat necha bo'ldi", Cmd.Time); t("Hi Marko", null)
+        assertTrue(WakeModel.usable(listOf("h", "ái", "m", "ǎ", "g", "ǒu"))); assertFalse(WakeModel.usable(listOf("h", "ái", "m", "ǎ"))) }
     @Test fun weather() { t("Bugun ob-havo qanday?", Cmd.Weather("", false)); t("Ertaga Samarqandda ob-havo qanday", Cmd.Weather("samarqand", true)) }
     @Test fun toAi() { for (s in listOf("Bu gapni rus tiliga tarjima qil", "Menga savolga javob ber", "Bluetooth nima?", "Oʻzbekiston poytaxti qayer?", "Amir Temur kim boʻlgan", "Eshikni kim ochgan", "qahva uchun suv necha gradus")) t(s, null) }
     @Test fun names() {

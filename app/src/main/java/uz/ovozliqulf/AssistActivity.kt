@@ -37,7 +37,7 @@ class AssistActivity : Activity(), Voice.Callback {
     private fun build() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(getColor(R.color.bg)) }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(8), dp(8), dp(4)) }
-        head.addView(text("Ovoz AI", 24f, bold = true), lp(0, WRAP, 1f))
+        head.addView(text("Marko", 24f, bold = true), lp(0, WRAP, 1f))
         head.addView(text("Sozlamalar", 15f, accent).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); setOnClickListener { startActivity(Intent(context, MainActivity::class.java)) } }, lp(WRAP, dp(48)))
         root.addView(head)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
@@ -59,7 +59,7 @@ class AssistActivity : Activity(), Voice.Callback {
         bar.addView(input, lp(0, WRAP, 1f))
         bar.addView(text("➤", 20f).apply { gravity = Gravity.CENTER; contentDescription = "Yuborish"; background = ripple(round(0xFF5B4BFF.toInt(), 999f)); setOnClickListener { send() } }, lp(dp(48), dp(48)).apply { marginStart = dp(8) })
         root.addView(bar); setContentView(root)
-        if (chat.isEmpty()) bubble(false, "Salom! Men Ovoz AI. Buyruq bering yoki savol soʻrang.") else chat.forEach { bubble(it.first, it.second) }
+        if (chat.isEmpty()) bubble(false, "Salom! Men Marko. Buyruq bering yoki savol soʻrang.") else chat.forEach { bubble(it.first, it.second) }
     }
     private fun bubble(me: Boolean, s: String) {
         list.addView(text(s, 16f).apply { setTextIsSelectable(true); setPadding(dp(16), dp(11), dp(16), dp(11)); maxWidth = resources.displayMetrics.widthPixels * 4 / 5
@@ -90,7 +90,7 @@ class AssistActivity : Activity(), Voice.Callback {
     private fun ask(q: String) {
         speaker.stop(); voice?.stop(); mic.listening = false; val my = ++busy
         val w = Commands.words(q)
-        if (w.size <= 3 && w.isNotEmpty() && w.all { it in setOf("salom", "hey", "ovoz", "ai", "ey") }) { add(true, q); reply(Reply("Salom! Eshitaman.")); return }
+        if (w.isNotEmpty() && Commands.dropName(w).all { it == "salom" }) { add(true, q); reply(Reply("Salom! Eshitaman.")); return }
         add(true, q)
         Commands.parse(q)?.let { c -> status.text = "Bajaryapman…"; Actions.run(this, store, c) { if (my == busy) reply(it) }; return }
         if (!Ai.ready(store)) { reply(Reply("Bu savol uchun sunʼiy intellekt kerak. Sozlamalar → AI tanlash boʻlimida API kalitni kiriting. Budilnik, qoʻngʻiroq, ilova ochish kabi buyruqlar kalitsiz ishlaydi.")); return }
@@ -114,7 +114,7 @@ class AssistActivity : Activity(), Voice.Callback {
     }
 
     override fun onResume() {
-        super.onResume(); visible = true
+        super.onResume(); visible = true; WakeService.sync(this)
         if (store.chat == "[]" && chat.isNotEmpty()) { chat.clear(); list.removeAllViews(); bubble(false, "Suhbat tozalandi. Yangi savol bering.") }
         if (listenOnResume) { listenOnResume = false; listen() }
     }
