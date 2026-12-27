@@ -148,6 +148,7 @@ open class LockActivity : Activity(), Voice.Callback {
     // --- Tiklash (dialog emas, ichki panel: tizim dialoglari qulf ustida ishonchsiz) ---
     private fun recovery() {
         voice.stop(); finger?.cancel(); finger = null; mic = null; pad = null; pattern = null; panel.removeAllViews()
+        panel.removeCallbacks(countdown); panel.alpha = 1f // sanoq savol matnini almashtirib qoʻymasin
         status.text = store.question
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(28), dp(8), dp(28), 0) }
         val input = EditText(this).apply { hint = "Javob yoki tiklash kodi"; setTextColor(-1); setHintTextColor(0x99FFFFFF.toInt())
