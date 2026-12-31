@@ -17,6 +17,25 @@ sealed class Cmd {
     data class Weather(val city: String, val tomorrow: Boolean) : Cmd()
     data class Search(val query: String) : Cmd()
     data class OpenApp(val name: String) : Cmd()
+    /** Tayyor javob: hisob-kitob natijasi yoki aniqlashtiruvchi savol */
+    data class Say(val text: String) : Cmd()
+    /** part: 0 aytilmagan, 1 ertalab, 2 kechqurun, 3 kechasi; week: 0 = yakshanba */
+    data class Remind(val text: String, val sec: Long, val day: Int?, val week: Int?, val hour: Int?, val minute: Int, val part: Int) : Cmd()
+    data class Note(val text: String) : Cmd()
+    object ShowNotes : Cmd()
+    data class Message(val who: String, val text: String, val app: String) : Cmd()
+    data class Media(val what: String) : Cmd()
+    data class Song(val query: String) : Cmd()
+    data class Route(val to: String) : Cmd()
+    data class Rate(val code: String, val amount: Long, val fromSom: Boolean) : Cmd()
+    data class Ringer(val loud: Boolean) : Cmd()
+    object Brief : Cmd()
+    object Lock : Cmd()
+    object Help : Cmd()
+    /** Shaxsiy yozuvlar: bunday suhbat qismi AI ga yuborilmaydi */
+    val personal get() = this is Note || this is Remind || this is Message || this === ShowNotes || this === Brief
+    /** Boshqa ilovani ochadigan amallar bir nechta buyruq ichida oxirida bajariladi */
+    val leaves get() = this is OpenApp || this is Search || this is Call || this is Panel || this is Message || this is Route || this is Song || this === ShowAlarms
 }
 
 /** Internetsiz ishlaydigan oʻzbekcha buyruqlar. Tushunilmasa null qaytadi va gap AI ga yuboriladi. */
@@ -50,7 +69,22 @@ object Commands {
         return out
     }
 
+    /** "Chiroqni yoq va Telegramni och" → ikkita buyruq. Har bir boʻlagi aniq buyruq boʻlmasa, gap boʻlinmaydi. */
+    fun parseAll(raw: String): List<Cmd> {
+        val one = parse(raw)
+        if (one is Cmd.Message || one is Cmd.Note || one is Cmd.Remind || one is Cmd.Song || one is Cmd.Search) return listOf(one)
+        val parts = raw.split(Regex("(?i)\\s+(?:va|keyin|hamda|ва|кейин|ҳамда)\\s+")).filter { it.isNotBlank() }
+        if (parts.size in 2..4) { val c = parts.map { parse(it) }; if (c.all { it != null && it !is Cmd.Say }) return c.filterNotNull().sortedBy { it.leaves } }
+        return listOfNotNull(one)
+    }
     fun parse(raw: String): Cmd? {
+        val c = Phrases.parse(raw) ?: basic(raw) ?: return null
+        val timed = c is Cmd.Timer || c is Cmd.Remind || c is Cmd.Alarm || c is Cmd.Note || c is Cmd.Message || c is Cmd.Say || c is Cmd.Search
+        // "10 daqiqadan keyin musiqani toʻxtat": hozir bajarib yuborilmasin
+        return if (!timed && Regex("(soniya|sekund|daqiqa|minut|soat)dan (keyin|song)").containsMatchIn(words(raw).joinToString(" ")))
+            Cmd.Say("Amalni keyinroqqa qoldirib bajara olmayman, lekin eslata olaman. Masalan: “10 daqiqadan keyin musiqani toʻxtatishni eslat”.") else c
+    }
+    private fun basic(raw: String): Cmd? {
         var w = words(raw)
         w = dropName(w)
         while (w.isNotEmpty() && w[0] in setOf("salom", "hey", "ey", "ovoz", "ai", "iltimos") && w.size > 1 && !(w[0] == "ovoz" && w[1] !in setOf("ai", "ey"))) w = w.drop(1)

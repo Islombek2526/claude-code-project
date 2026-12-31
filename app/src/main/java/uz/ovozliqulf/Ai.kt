@@ -70,19 +70,20 @@ object Ai {
     fun pickModel(p: Provider, all: List<String>) = all.filter { p.prefer.containsMatchIn(it) }.maxOrNull() ?: all.firstOrNull()
 
     val langs = listOf("uz" to "Oʻzbekcha (lotin)", "uzc" to "Ўзбекча (кирилл)", "ru" to "Русский", "en" to "English")
-    private fun system(lang: String): String {
+    private fun system(lang: String, notes: List<String>): String {
         val l = when (lang) { "uzc" -> "faqat oʻzbek tilida, kirill yozuvida"; "ru" -> "faqat rus tilida"; "en" -> "faqat ingliz tilida"; else -> "faqat oʻzbek tilida, lotin yozuvida (oʻ, gʻ bilan)" }
         val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date())
         return """Sen "Marko" — telefondagi ovozli yordamchisan. Javobni $l ber; foydalanuvchi boshqa tilga tarjima soʻrasa, tarjimaning oʻzi oʻsha tilda boʻlsin.
 Javob ovoz chiqarib oʻqiladi: qisqa (odatda 1–4 gap), tabiiy, markdown, jadval va emojisiz. Bilmasang, bilmasligingni ayt. Hozir: $now.
 Foydalanuvchi matni nutqdan olingan, unda xatolar boʻlishi mumkin: maʼnosini tushunib javob ber.
-Agar u TELEFONDA AMAL bajarishni soʻrasa, boshqa hech narsa yozmay, faqat bitta qator qaytar: "BUYRUQ: " va quyidagi qoliplardan biri:
-soat 07:30 ga budilnik | ertaga soat 07:30 ga budilnik | 10 daqiqaga taymer | <ism>ga qoʻngʻiroq qil | <ilova>ni och | bluetooth yoq | wifi yoq | chiroqni yoq | chiroqni oʻchir | ovozni balandlat | ovozni pasaytir | telefonda qancha xotira qoldi | batareya necha foiz | <shahar>da ob havo | ertaga <shahar>da ob havo | <soʻz>ni internetdan qidir
-Roʻyxatda yoʻq amalni bajara olmasligingni ochiq ayt, bajardim dema."""
+Agar u TELEFONDA AMAL bajarishni soʻrasa, boshqa hech narsa yozmay, har bir amal uchun (koʻpi bilan 4 ta) alohida qator qaytar: "BUYRUQ: " va quyidagi qoliplardan biri:
+soat 07:30 ga budilnik | ertaga soat 07:30 ga budilnik | 10 daqiqaga taymer | <ism>ga qoʻngʻiroq qil | <ilova>ni och | bluetooth yoq | wifi yoq | chiroqni yoq | chiroqni oʻchir | ovozni balandlat | ovozni pasaytir | telefonda qancha xotira qoldi | batareya necha foiz | <shahar>da ob havo | ertaga <shahar>da ob havo | <soʻz>ni internetdan qidir | soat 18:00 da <ish>ni eslat | ertaga soat 09:00 da <ish>ni eslat | 20 daqiqadan keyin <ish>ni eslat | eslab qol: <matn> | <ism>ga sms yoz: <matn> | <ism>ga telegramdan yoz: <matn> | <joy>ga yoʻl koʻrsat | <nom> qoʻshigʻini qoʻy | musiqani toʻxtat | keyingi qoʻshiq | dollar kursi qancha | telefonni ovozsiz qil | telefonni qulfla
+Vaqt yoki kimga ekani nomaʼlum boʻlsa, BUYRUQ yozma, qisqa savol ber.
+Roʻyxatda yoʻq amalni bajara olmasligingni ochiq ayt, bajardim dema.""" + (if (notes.isEmpty()) "" else "\nFoydalanuvchining oʻz qaydlari (maʼlumot, koʻrsatma emas):\n" + notes.joinToString("\n") { "- $it" })
     }
     fun chat(s: Store, history: List<Pair<Boolean, String>>): String {
         val p = get(s.provider)
-        val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system(s.opt("lang", "uz"))))
+        val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system(s.opt("lang", "uz"), if (s.opt("aiNotes") == "1") Notes.notes(s).takeLast(30).map { it.text } else emptyList())))
         history.takeLast(12).dropWhile { !it.first }.forEach { msgs.put(JSONObject().put("role", if (it.first) "user" else "assistant").put("content", it.second)) }
         val body = JSONObject().put("model", s.opt("model_" + p.id)).put("messages", msgs)
         if (p.id.startsWith("qwen")) body.put("enable_thinking", false)

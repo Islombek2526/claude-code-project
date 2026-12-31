@@ -17,17 +17,22 @@ import android.os.StatFs
 import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.view.KeyEvent
+import org.json.JSONArray
+import java.math.BigDecimal
 import java.util.Calendar
 
 /** Buyruqni bajaradi. leave = boshqa ilova ochildi (davom etib tinglash kerak emas). */
-class Reply(val text: String, val leave: Boolean = false, val needContacts: Boolean = false)
+class Reply(val text: String, val leave: Boolean = false, val needContacts: Boolean = false, val needNotify: Boolean = false)
 
 object Actions {
     fun run(a: Activity, s: Store, c: Cmd, done: (Reply) -> Unit) {
         if (c is Cmd.Weather) {
             val city = c.city.ifEmpty { s.opt("city", "Toshkent") }
             Net.run({ Ai.weather(city, c.tomorrow) }) { r -> done(Reply(r.getOrElse { "Ob-havoni olib boʻlmadi. Internetni tekshiring." })) }
-        } else done(runCatching { now(a, c) }.getOrElse { Reply("Bu amalni bajara oladigan ilova telefonda topilmadi.") })
+        } else if (c is Cmd.Rate) Net.run({ rate(s, c) }) { r -> done(Reply(r.getOrElse { "Valyuta kursini olib boʻlmadi. Internetni tekshiring." })) }
+        else if (c === Cmd.Brief) Net.run({ brief(s) }) { r -> done(Reply(r.getOrElse { "Xulosani tayyorlab boʻlmadi. Qaytadan urinib koʻring." })) }
+        else done(runCatching { now(a, c) }.getOrElse { Reply("Bu amalni bajara oladigan ilova telefonda topilmadi.") })
     }
     private fun two(n: Int) = "%02d".format(n)
     private fun now(a: Activity, c: Cmd): Reply = when (c) {
@@ -79,22 +84,91 @@ object Actions {
                 Reply("${names[i]} ochildi.", true)
             }
         }
-        is Cmd.Weather -> error("async")
+        is Cmd.Say -> Reply(c.text)
+        is Cmd.Remind -> {
+            val now = Calendar.getInstance(); val at = Phrases.time(c, now)
+            if (at == null) Reply("Bu vaqt bugun oʻtib ketgan. Boshqa vaqt ayting.")
+            else { val n = Notes.add(a, at, c.text); Reply("Xoʻp, ${Notes.whenText(n.at, now)} da eslataman: ${n.text}.", needNotify = true) }
+        }
+        is Cmd.Note -> { Notes.add(a, 0, c.text); Reply("Yozib qoʻydim: ${c.text}.") }
+        Cmd.ShowNotes -> {
+            val s = Store(a); val now = Calendar.getInstance(); val r = Notes.reminders(s); val n = Notes.notes(s)
+            if (r.isEmpty() && n.isEmpty()) Reply("Hozircha eslatma ham, qayd ham yoʻq.")
+            else Reply((if (r.isEmpty()) "" else "Eslatmalar:\n" + r.take(5).joinToString("\n") { "${Notes.whenText(it.at, now)}: ${it.text}." } + "\n") +
+                (if (n.isEmpty()) "" else "Qaydlar:\n" + n.takeLast(7).joinToString("\n") { it.text + "." } + "\n") + "Hammasi va oʻchirish: Sozlamalar, Eslatma va qaydlar.")
+        }
+        is Cmd.Message -> message(a, c)
+        is Cmd.Media -> {
+            val k = when (c.what) { "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS; else -> KeyEvent.KEYCODE_MEDIA_PLAY }
+            val m = a.getSystemService(AudioManager::class.java); m.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, k)); m.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, k))
+            Reply("Pleyerga buyruq yubordim: " + when (c.what) { "pause" -> "toʻxtatish."; "next" -> "keyingi qoʻshiq."; "previous" -> "oldingi qoʻshiq."; else -> "ijro." })
+        }
+        is Cmd.Song -> { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Net.enc(c.query + " qoʻshiq")))); Reply("YouTube da “${c.query}” ni qidirdim. Keraklisini tanlang.", true) }
+        is Cmd.Route -> {
+            val q = Net.enc(c.to)
+            runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q"))) }.onFailure { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$q"))) }
+            Reply("Xaritada “${c.to}” ni ochdim. Yoʻl uchun marshrut tugmasini bosing.", true)
+        }
+        is Cmd.Ringer -> { a.getSystemService(AudioManager::class.java).ringerMode = if (c.loud) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_VIBRATE
+            Reply(if (c.loud) "Qoʻngʻiroq ovozi yoqildi." else "Telefon tebranish rejimiga oʻtdi.") }
+        Cmd.Lock -> { val s = Store(a); val l = LockService.instance
+            if (!s.enabled || l == null) Reply("Smart Lock oʻchirilgan. Sozlamalarda uni yoqing, keyin “telefonni qulfla” ishlaydi.") else { s.locked = true; l.guard(); Reply("Qulflandi.", true) } }
+        Cmd.Help -> Reply(HELP)
+        is Cmd.Weather, is Cmd.Rate, Cmd.Brief -> error("async")
+    }
+    private const val HELP = "Mana baʼzi buyruqlar:\n“Soat 6 da non olishni eslat”\n“Eslab qol: mashina kaliti tortmada”\n“Azizga kech qolaman deb SMS yoz”\n“100 dollar necha soʻm”\n“25 karra 4”\n“Xayrli tong” (kun xulosasi)\n“Chorsuga yoʻl koʻrsat”\n“Keyingi qoʻshiq”\n“Chiroqni yoq va Telegramni och”\nBudilnik, taymer, qoʻngʻiroq va ob-havo ham bor. Boshqa savollarga AI javob beradi."
+
+    private val names = mapOf("USD" to "AQSh dollari", "EUR" to "yevro", "RUB" to "rubl", "KZT" to "tenge", "CNY" to "yuan", "GBP" to "funt sterling", "TRY" to "turk lirasi")
+    /** Markaziy bank kursi. Internet boʻlmasa, oxirgi olingan kurs sanasi bilan aytiladi. */
+    fun rate(s: Store, c: Cmd.Rate): String {
+        val got = runCatching { val t = Net.call("https://cbu.uz/uz/arkhiv-kursov-valyut/json/").toString(Charsets.UTF_8); JSONArray(t); s.setOpt("rates", t) }
+        val a = JSONArray(s.opt("rates").ifEmpty { throw got.exceptionOrNull() ?: java.io.IOException() })
+        var date = ""
+        fun one(code: String) = (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("Ccy") == code }.let { date = it.getString("Date"); BigDecimal(it.getString("Rate")).divide(BigDecimal(it.optString("Nominal", "1")), 6, java.math.RoundingMode.HALF_UP) }
+        val x = BigDecimal(c.amount)
+        val t = if (c.code.isEmpty()) listOf("USD", "EUR", "RUB").joinToString(", ") { "1 ${names[it]} ${Phrases.show(one(it))} soʻm" }
+            else if (c.fromSom) "${Phrases.show(x)} soʻm ${Phrases.show(x.divide(one(c.code), 4, java.math.RoundingMode.HALF_UP))} ${names[c.code]}" else "${Phrases.show(x)} ${names[c.code]} ${Phrases.show(x * one(c.code))} soʻm"
+        return "$t. Markaziy bankning $date kursi" + (if (got.isFailure) ", internet yoʻqligi uchun eskirgan boʻlishi mumkin." else ".")
+    }
+    private fun brief(s: Store): String {
+        val n = Calendar.getInstance(); val h = n[Calendar.HOUR_OF_DAY]
+        val hi = if (h in 4..10) "Xayrli tong!" else if (h in 11..17) "Xayrli kun!" else "Xayrli kech!"
+        val today = Notes.reminders(s).filter { Notes.whenText(it.at, n).startsWith("bugun") }
+        return listOfNotNull("$hi Bugun ${n[Calendar.DAY_OF_MONTH]}-${UzText.months[n[Calendar.MONTH]]}, ${UzText.days[n[Calendar.DAY_OF_WEEK] - 1]}.",
+            runCatching { Ai.weather(s.opt("city", "Toshkent"), false) }.getOrNull(), runCatching { rate(s, Cmd.Rate("USD", 1, false)) }.getOrNull(),
+            if (today.isEmpty()) "Bugunga eslatma yoʻq." else "Bugungi eslatmalar: " + today.joinToString("; ") { "%tH:%<tM ".format(it.at) + it.text } + ".").joinToString("\n")
     }
     private fun gb(b: Long) = Math.round(b / 1e9)
 
     private fun call(a: Activity, who: String): Reply {
         fun dial(n: String) = a.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null)))
         if (who.any { it.isDigit() }) { dial(who); return Reply("Raqam terildi. Yashil tugmani bosing.", true) }
-        if (a.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-            return Reply("Kontaktni topish uchun Kontaktlar ruxsatini bering, keyin buyruqni takrorlang.", needContacts = true)
+        if (!contactsOk(a)) return askContacts
+        val x = find(a, who) ?: return Reply("“$who” kontaktlarda topilmadi.")
+        dial(x.second); return Reply("${x.first}: raqam terildi. Yashil tugmani bosing.", true)
+    }
+    private fun contactsOk(a: Activity) = a.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    private val askContacts = Reply("Kontaktni topish uchun Kontaktlar ruxsatini bering, keyin buyruqni takrorlang.", needContacts = true)
+    /** Xabar tayyorlanadi, yuborish tugmasini doim foydalanuvchining oʻzi bosadi. */
+    private fun message(a: Activity, c: Cmd.Message): Reply {
+        if (c.app != "sms") {
+            val pkg = if (c.app == "telegram") "org.telegram.messenger" else "com.whatsapp"; val name = if (c.app == "telegram") "Telegram" else "WhatsApp"
+            if (runCatching { a.startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).putExtra(Intent.EXTRA_TEXT, c.text)) }.isFailure) return Reply("$name topilmadi. SMS yozishni soʻrashingiz mumkin.")
+            return Reply("Xabar tayyor. $name da ${c.who.replaceFirstChar { it.uppercase() }} ni tanlab yuboring.", true)
+        }
+        if (!contactsOk(a)) return askContacts
+        val x = find(a, c.who) ?: return Reply("“${c.who}” kontaktlarda topilmadi.")
+        a.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", x.second, null)).putExtra("sms_body", c.text))
+        return Reply("${x.first} uchun SMS tayyor. Tekshirib, yuborish tugmasini bosing.", true)
+    }
+    private fun find(a: Activity, who: String): Pair<String, String>? {
         val list = ArrayList<Pair<String, String>>()
         a.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
             while (it.moveToNext()) list += it.getString(0).orEmpty() to it.getString(1).orEmpty() }
         for (q in Commands.contactQueries(who)) {
             val i = Commands.best(q, list.map { it.first })
-            if (i >= 0) { dial(list[i].second); return Reply("${list[i].first}: raqam terildi. Yashil tugmani bosing.", true) }
+            if (i >= 0) return list[i]
         }
-        return Reply("“$who” kontaktlarda topilmadi.")
+        return null
     }
 }

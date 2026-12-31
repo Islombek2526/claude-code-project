@@ -34,7 +34,8 @@ class Drive : Instrumentation() {
 
     private fun fake(u: String, body: String): Pair<Int, String> = when {
         u.contains("/models") && !u.contains("generateContent") -> if (body == "Bearer yomon") 401 to """{"error":{"message":"bad"}}""" else 200 to """{"data":[{"id":"qwen-plus"},{"id":"qwen3.5-plus"},{"id":"qwen-tts"}]}"""
-        u.contains("chat/completions") -> 200 to """{"choices":[{"message":{"content":"${if (body.contains("yoritib")) "BUYRUQ: ovozni balandlat" else "Toshkent — poytaxt."}"}}]}"""
+        u.contains("chat/completions") -> 200 to """{"choices":[{"message":{"content":"${if (body.contains("ikkita ish")) "BUYRUQ: ovozni pasaytir\\nBUYRUQ: eslab qol: AI yozgan qayd" else if (body.contains("yoritib")) "BUYRUQ: ovozni balandlat" else "Toshkent — poytaxt."}"}}]}"""
+        u.contains("cbu.uz") -> 200 to """[{"Ccy":"USD","Rate":"12050.55","Nominal":"1","Date":"30.12.2026"},{"Ccy":"EUR","Rate":"14000.00","Nominal":"1","Date":"30.12.2026"},{"Ccy":"RUB","Rate":"150.10","Nominal":"1","Date":"30.12.2026"}]"""
         u.contains("geocoding") -> 200 to """{"results":[{"latitude":41.3,"longitude":69.2}]}"""
         u.contains("forecast") -> 200 to """{"current":{"temperature_2m":4.6,"weather_code":3,"wind_speed_10m":7.1},"daily":{"weather_code":[3,71],"temperature_2m_max":[8,2],"temperature_2m_min":[-1,-5]}}"""
         u.contains("stt.speech") -> 200 to """{"RecognitionStatus":"Success","NBest":[{"Display":"Salom telefonim ochil."}]}"""
@@ -56,7 +57,7 @@ class Drive : Instrumentation() {
         } } }
 
     override fun onStart() {
-        try { if (only == "surat") looks() else if (only == "marko") marko() else go() } catch (e: Throwable) { fails++; log.append("XATO ").append(android.util.Log.getStackTraceString(e)) }
+        try { if (only == "surat") looks() else if (only == "marko") marko() else if (only == "yangi") fresh() else go() } catch (e: Throwable) { fails++; log.append("XATO ").append(android.util.Log.getStackTraceString(e)) }
         finish(if (fails == 0) -1 else 0, Bundle().apply { putString("stream", "\n$log\nXATOLAR: $fails\n") })
     }
     override fun callActivityOnResume(a: Activity?) { top = a; super.callActivityOnResume(a) }
@@ -90,6 +91,29 @@ class Drive : Instrumentation() {
         s.enabled = false; s.locked = false; ui { WakeService.instance!!.heard() }; wait("chaqiruv yordamchini ochdi", 30000) { top is AssistActivity }
         Thread.sleep(2000); shot("chaqirildi"); s.setOpt("wake", "0"); ui { WakeService.sync(c) }; wait("oʻchdi") { WakeService.instance == null }
         open(MainActivity::class.java); wait("qaytdi") { top is MainActivity }; Thread.sleep(500); ui { top!!.finish() }
+    }
+
+    /** -e faqat yangi : eslatma, qayd, hisob, valyuta, xabar */
+    private fun fresh() {
+        mock(); val c = targetContext; c.getSharedPreferences("qulf", 0).edit().clear().putString("opt_speak", "0").commit(); val s = Store(c); val nm = c.getSystemService(NotificationManager::class.java)
+        open(AssistActivity::class.java); wait("bosh sahifa") { has("Salom! Men Marko") }
+        say("Ertaga soat 7:30 da doʻxtirga borishni eslat"); wait("eslatma") { has("ertaga soat 07:30 da eslataman: Doʻxtirga borish.") }
+        say("Eslab qol: mashina kaliti stol tortmasida"); wait("qayd") { has("Yozib qoʻydim: Mashina kaliti") }
+        say("100 dollar necha soʻm"); wait("valyuta") { has("1 205 055 soʻm. Markaziy bankning 30.12.2026 kursi.") }
+        say("yigirma beshni toʻrtga koʻpaytir"); wait("hisob") { has("Javob: 100.") }
+        say("Xayrli tong"); wait("xulosa") { has("Bugunga eslatma yoʻq") && has("Toshkent: hozir") }; shot("yangi1")
+        say("Telefonni qulfla"); wait("qulfsiz javob") { has("Smart Lock oʻchirilgan") }
+        say("Tebranish rejimini yoq"); wait("tebranish") { has("tebranish rejimiga") && c.getSystemService(android.media.AudioManager::class.java).ringerMode == 1 }; say("Tebranish rejimini oʻchir"); wait("ovoz qaytdi") { has("ovozi yoqildi") }
+        s.setKey("qwen", "sk-1"); s.setOpt("model_qwen", "qwen-plus"); say("menga ikkita ish qilib ber"); wait("AI ikki buyrugʻi") { has("Ovoz pasaytirildi.\nYozib qoʻydim: AI yozgan qayd.") }
+        ok("qayd AI ga ketmadi", sent.any { it.contains("ikkita ish") } && sent.none { it.contains("tortmasida") || it.contains("doʻxtir") }); s.setOpt("aiNotes", "1"); say("kalitim qayerda edi"); wait("AI xotirasi") { sent.any { it.contains("qaydlari") && it.contains("- Mashina kaliti") } }
+        // Haqiqiy budilnik orqali: vaqti kelganda bildirishnoma
+        say("5 soniyadan keyin choyni eslat"); wait("qisqa eslatma") { has("da eslataman: Choy") }
+        wait("bildirishnoma chiqdi", 60000) { nm.activeNotifications.any { it.notification.extras.getString("android.text") == "Choy" } }
+        ok("roʻyxatdan chiqdi", Notes.reminders(s).size == 1); nm.activeNotifications.first { it.notification.extras.getString("android.text") == "Choy" }.notification.actions[0].actionIntent.send()
+        wait("10 daqiqaga surildi", 30000) { Notes.reminders(s).size == 2 && nm.activeNotifications.none { it.notification.extras.getString("android.text") == "Choy" } }
+        ok("budilnik tizimda", android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand("dumpsys alarm")).bufferedReader().readText().contains("*walarm*:eslat"))
+        open(MainActivity::class.java); tap("Eslatma va qaydlar"); wait("sahifa") { has("ertaga soat 07:30") && has("Mashina kaliti") && has("AI XOTIRASI") }; shot("yangi2")
+        Notes.all(s).forEach { Notes.remove(c, it.id) }; ok("tozalandi", Notes.all(s).isEmpty()); ui { top!!.finish() }
     }
 
     private fun go() {
@@ -131,7 +155,7 @@ class Drive : Instrumentation() {
         // Ovoz ekrani, tiklash, 5 xato
         s.method = Method.VOICE; s.theme = 0; s.clock = 0; lock(); wait("ovoz ekrani") { has("Mikrofonni bosing") }; shot("qulf_ovoz")
         ui { (top as LockActivity).onHeard(listOf("salom telefonim ochil")) }; wait("ovoz ochdi") { !s.locked && !LockActivity.resumed }
-        s.method = Method.PIN; lock(); repeat(5) { pin("0000"); Thread.sleep(400) }; wait("vaqtincha blok") { has("soniya kuting") }; pin("2580"); Thread.sleep(500); ok("blokda ochilmadi", s.locked)
+        s.method = Method.PIN; lock(); repeat(5) { n -> pin("0000"); wait("xato ${n + 1} hisoblandi", 30000) { c.getSharedPreferences("qulf", 0).getInt("fails", 0) == n + 1 } }; wait("vaqtincha blok") { has("soniya kuting") }; pin("2580"); Thread.sleep(500); ok("blokda ochilmadi", s.locked)
         s.succeeded(); tap("Unutdingizmi?"); wait("savol") { has("oʻqituvchingiz") }; ui { (views().first { it is EditText } as EditText).setText("karima OPA") }; tap("Tasdiqlash")
         wait("tiklandi, yangi PIN") { !s.locked && has("Yangi PIN-kod") }
         ui { s.enabled = false; LockService.stop(c) }; ui { (top as MainActivity).setContentView(FrameLayout(top!!)) }

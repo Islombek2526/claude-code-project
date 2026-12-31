@@ -81,6 +81,7 @@ class MainActivity : Activity() {
             row("Ovoz", "Nutqni tanish, erkak yoki ayol ovozi, tezlik") { voiceSettings() }
             row("Suhbat tili", Ai.langs.first { it.first == store.opt("lang", "uz") }.second) {
                 pick("Suhbat tili", Ai.langs.map { it.second }, Ai.langs.indexOfFirst { it.first == store.opt("lang", "uz") }) { store.setOpt("lang", Ai.langs[it].first); home() } }
+            row("Eslatma va qaydlar", "${Notes.reminders(store).size} ta eslatma, ${Notes.notes(store).size} ta qayd") { notesPage() }
             row("Chaqirish usullari", "Standart yordamchi, tezkor tugma, uzluksiz suhbat") { summonPage() }
             row("Ob-havo shahri", store.opt("city", "Toshkent")) { askText("Shahar nomi", store.opt("city", "Toshkent")) { store.setOpt("city", it); home() } }
             row("Suhbat tarixini tozalash", "Faqat shu telefonda saqlanadi") { store.chat = "[]"; toast("Tozalandi") }
@@ -321,6 +322,14 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+    private fun notesPage(): Unit = page("Eslatma va qaydlar", "Marko ga “soat 6 da non olishni eslat” yoki “eslab qol: …” deng. Oʻchirish uchun yozuvni bosing. Hammasi faqat shu telefonda saqlanadi.", ::home) {
+        val now = java.util.Calendar.getInstance(); val r = Notes.reminders(store); val n = Notes.notes(store).reversed()
+        fun item(x: Note, sub: String) = row(x.text, sub, "✕") { AlertDialog.Builder(this@MainActivity).setTitle("Oʻchirilsinmi?").setMessage(x.text).setPositiveButton("Oʻchirish") { _, _ -> Notes.remove(this@MainActivity, x.id); notesPage() }.setNegativeButton("Bekor qilish", null).show() }
+        header("ESLATMALAR"); if (r.isEmpty()) addView(text("Hozircha yoʻq", 15f, dim), gap(8)); r.forEach { item(it, Notes.whenText(it.at, now)) }
+        header("QAYDLAR"); if (n.isEmpty()) addView(text("Hozircha yoʻq", 15f, dim), gap(8)); n.forEach { item(it, "") }
+        header("AI XOTIRASI")
+        choice(this, "Qaydlarni AI bilsin", "aiNotes", "0", "0" to "Yoʻq, qaydlar telefondan chiqmaydi", "1" to "Ha, savol bilan birga AI xizmatiga yuboriladi", again = ::notesPage)
     }
     private fun summonPage(): Unit = page("Chaqirish usullari", "“Hi Marko” ekran yoniq paytda ishlaydi va bildirishnoma hamda mikrofon belgisi koʻrinib turadi. Ovoz telefonning oʻzida tahlil qilinadi.", ::home) {
         val on = store.opt("wake") == "1" && WakeModel.trained(context)

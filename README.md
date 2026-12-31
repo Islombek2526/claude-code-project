@@ -4,6 +4,8 @@ Oʻzbekcha ovozli yordamchi va Smart Lock (ovozli parol, barmoq izi, grafik kali
 
 ## Yordamchi
 - Internetsiz buyruqlar (`Commands.kt`): budilnik, taymer, qoʻngʻiroq, ilova ochish, chiroq, ovoz balandligi, xotira, batareya, vaqt, sana. Ob-havo va qidiruvga internet kerak.
+- Kengaytirilgan buyruqlar (`Phrases.kt`): eslatma, qayd, SMS/Telegram xabari tayyorlash, hisob-kitob, valyuta kursi (cbu.uz), kun xulosasi, xarita, musiqa, tebranish rejimi, telefonni qulflash. “X va Y” bitta gapda bir nechta buyruq.
+- Xabar va qoʻngʻiroqni ilova oʻzi yubormaydi: oxirgi tugmani doim foydalanuvchi bosadi.
 - Qolgan hamma gap tanlangan AI ga boradi: Qwen, DeepSeek, Gemini, OpenAI yoki OpenAI ga mos boshqa manzil. AI telefon amalini ham soʻrashi mumkin ("BUYRUQ: …"), uni yana `Commands.kt` tekshiradi.
 - Nutqni tanish: telefon (Google), Azure Speech yoki Gemini. Gapirish: telefon ovozi yoki Azure (Madina, Sardor).
 - API kalitlar kodda yoʻq: foydalanuvchi kiritadi, Android Keystore bilan shifrlanadi.
@@ -19,6 +21,7 @@ Testlar: `./gradlew testDebugUnitTest`; telefonda toʻliq oqim: `app/src/android
 |---|---|
 | `AssistActivity.kt` | Bosh sahifa: suhbat, mikrofon, tezkor tugma |
 | `Commands.kt`, `Actions.kt` | Buyruqni tushunish va bajarish |
+| `Phrases.kt`, `Notes.kt` | Kengaytirilgan buyruqlar; eslatma va qaydlar |
 | `Ai.kt`, `Speaker.kt` | AI, bulutli nutq, ob-havo, ovozli javob |
 | `UzText.kt` | Eshitilgan iborani solishtirish: lotin/kirill, oʻ/gʻ, raqamlar, mayda xatolar |
 | `Voice.kt` | uz-UZ nutqni tanish (SpeechRecognizer yoki bulut) |

@@ -35,8 +35,22 @@ open class LockActivity : Activity(), Voice.Callback {
     private val countdown = object : Runnable {
         override fun run() {
             val s = store.waitSeconds(); val ok = s == 0
-            pad?.isEnabled = ok; pattern?.isEnabled = ok; panel.alpha = if (ok) 1f else .4f
+            enable(ok); panel.alpha = if (ok) 1f else .4f
             if (!ok) { status.text = "Juda koʻp xato. $s soniya kuting."; panel.postDelayed(this, 500) } else prompt()
+        }
+    }
+
+    private fun enable(ok: Boolean) { pad?.isEnabled = ok && !checking; pattern?.isEnabled = ok && !checking }
+    private var checking = false
+    /** PIN, kalit va javob xeshi ataylab sekin hisoblanadi, shuning uchun fon oqimida. Bir vaqtda bitta tekshiruv. */
+    private fun verify(check: () -> Boolean, done: (Boolean) -> Unit) {
+        if (checking || store.waitSeconds() > 0) return
+        checking = true; enable(false)
+        Net.run(check) { r ->
+            checking = false; val ok = r.getOrDefault(false)
+            if (!isDestroyed) enable(store.waitSeconds() == 0)
+            // Tekshiruv paytida oyna yopilgan boʻlsa ochilmaydi, xato urinish esa baribir hisoblanadi
+            if (!ok) done(false) else if (visible && !isFinishing) done(true)
         }
     }
 
@@ -87,8 +101,8 @@ open class LockActivity : Activity(), Voice.Callback {
             background = ripple(round(if (o == m) accent else 0x26FFFFFF, dp(18).toFloat())); setOnClickListener { select(o) }
         }, lp(WRAP, dp(36)).apply { setMargins(dp(4), 0, dp(4), 0) })
         val v: View = when (m) {
-            Method.PIN -> PinPad(this, accent, store.keys, store.pinLength) { result(store.checkPin(it), "PIN-kod notoʻgʻri.") }.also { pad = it }
-            Method.PATTERN -> PatternView(this, accent) { result(store.checkPattern(it), "Grafik kalit notoʻgʻri.") }.also { pattern = it }
+            Method.PIN -> PinPad(this, accent, store.keys, store.pinLength) { v -> verify({ store.checkPin(v) }) { result(it, "PIN-kod notoʻgʻri.") } }.also { pad = it }
+            Method.PATTERN -> PatternView(this, accent) { v -> verify({ store.checkPattern(v) }) { result(it, "Grafik kalit notoʻgʻri.") } }.also { pattern = it }
             Method.VOICE -> MicView(this, accent).also { mic = it; it.setOnClickListener { listen() } }
             Method.FINGER -> text("Barmoq izini tekshirish", 17f).apply {
                 gravity = Gravity.CENTER; background = ripple(round(0x26FFFFFF, dp(28).toFloat())); setOnClickListener { askFinger() } }
@@ -160,10 +174,10 @@ open class LockActivity : Activity(), Voice.Callback {
             setOnClickListener {
                 val wait = store.waitSeconds()
                 if (wait > 0) status.text = "Juda koʻp xato. $wait soniya kuting."
-                else if (store.checkRecovery(input.text.toString())) {
+                else { val v = input.text.toString(); verify({ store.checkRecovery(v) }) { ok -> if (ok) {
                     store.mustResetPin = true; open()
                     startActivity(Intent(this@LockActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } else { store.failed(); status.text = "Javob notoʻgʻri.\n${store.question}" }
+                } else { store.failed(); status.text = "Javob notoʻgʻri.\n${store.question}" } } }
             } }, lp(MATCH, dp(48)).apply { topMargin = dp(14) })
         box.addView(text("Orqaga", 15f).apply { gravity = Gravity.CENTER; setOnClickListener { select(first()) } }, lp(MATCH, dp(48)))
         panel.addView(box)
